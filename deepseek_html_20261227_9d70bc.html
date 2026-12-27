@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#12040a" />
+  <title>С днём рождения, любимая!</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg-deep: #0d0307;
+      --bg-mid: #1c0710;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #1c0710 0%, #0d0307 75%, #050103 100%);
+      color: #ffd1dc;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      touch-action: none;
+    }
+
+    #app {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    canvas#scene {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+
+    canvas#scene:active {
+      cursor: grabbing;
+    }
+
+    /* Виньетка поверх фона */
+    .vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(
+        ellipse at 50% 48%,
+        rgba(28, 7, 16, 0) 38%,
+        rgba(13, 3, 7, 0.55) 78%,
+        rgba(5, 1, 3, 0.92) 100%
+      );
+      z-index: 2;
+    }
+
+    /* Верхняя минималистичная плашка */
+    .top-caption {
+      position: absolute;
+      top: calc(var(--safe-top) + 18px);
+      left: 0;
+      right: 0;
+      text-align: center;
+      z-index: 4;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: opacity 0.9s ease, transform 0.9s ease;
+    }
+
+    .top-caption.visible {
+      opacity: 0.88;
+      transform: translateY(0);
+    }
+
+    .top-caption span {
+      font-size: 13px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: rgba(255, 209, 220, 0.72);
+      text-shadow: 0 0 14px rgba(230, 34, 82, 0.65);
+    }
+
+    /* Нижняя панель: подпись и кнопки */
+    .bottom-ui {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: calc(var(--safe-bottom) + 20px);
+      padding: 0 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      z-index: 4;
+      pointer-events: none;
+    }
+
+    .title-block {
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 1.2s ease 0.5s, transform 1.2s ease 0.5s;
+    }
+
+    .title-block.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .title-block h1 {
+      font-size: 22px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      color: #ffe4eb;
+      text-shadow:
+        0 0 18px rgba(230, 34, 82, 0.75),
+        0 0 36px rgba(184, 20, 58, 0.55);
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(255, 122, 156, 0.28);
+      background: rgba(34, 8, 18, 0.56);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #ffd1dc;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      padding: 10px 18px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: transform 0.16s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .btn:active {
+      transform: scale(0.95);
+      background: rgba(94, 11, 32, 0.72);
+      border-color: rgba(255, 122, 156, 0.65);
+      box-shadow: 0 0 22px rgba(230, 34, 82, 0.45);
+    }
+
+    .btn svg {
+      width: 15px;
+      height: 15px;
+      fill: currentColor;
+      opacity: 0.9;
+    }
+
+    .hint {
+      font-size: 11px;
+      color: rgba(255, 209, 220, 0.4);
+      letter-spacing: 0.06em;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 1s ease 1.6s;
+    }
+
+    .hint.visible {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="scene"></canvas>
+    <div class="vignette"></div>
+
+    <div class="top-caption" id="topCaption">
+      <span>с днём рождения</span>
+    </div>
+
+    <div class="bottom-ui">
+      <div class="title-block" id="titleBlock">
+        <h1>С днём рождения, любимая!</h1>
+      </div>
+
+      <div class="controls">
+        <button class="btn" id="replayBtn" type="button">
+          <svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>
+          Раскрыть заново
+        </button>
+        <button class="btn" id="shareBtn" type="button">
+          <svg viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z"/></svg>
+          Поделиться
+        </button>
+      </div>
+
+      <div class="hint" id="hint">потяните, чтобы вращать • нажмите на экран</div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =========================================================================
+         1. TELEGRAM WEBAPP SDK INIT
+         ========================================================================= */
+      const tg = window.Telegram?.WebApp;
+
+      function initTelegram() {
+        if (!tg) return;
+        try {
+          tg.ready();
+          tg.expand();
+          if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#12040a');
+          if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#12040a');
+          if (typeof tg.disableVerticalSwipes === 'function') tg.disableVerticalSwipes();
+        } catch (_) {}
+      }
+
+      function haptic(type = 'light') {
+        if (!tg?.HapticFeedback) return;
+        try {
+          if (type === 'select') {
+            tg.HapticFeedback.selectionChanged();
+          } else {
+            tg.HapticFeedback.impactOccurred(type);
+          }
+        } catch (_) {}
+      }
+
+      initTelegram();
+
+      /* =========================================================================
+         2. КОНСТАНТЫ, ПАЛИТРА И ПРЕДРАСЧЁТ ASCII-АТЛАСА
+         ========================================================================= */
+      const PALETTE = {
+        shadow1: [58, 6, 20],
+        shadow2: [94, 11, 32],
+        crimson1: [184, 20, 58],
+        crimson2: [230, 34, 82],
+        rimPink: [255, 122, 156],
+        rimWhite: [255, 209, 220],
+        coreOrange: [255, 170, 51],
+        coreGold: [255, 215, 0]
+      };
+
+      const COLOR_STOPS = [
+        [42, 4, 15],
+        [58, 6, 20],
+        [78, 8, 25],
+        [94, 11, 32],
+        [128, 14, 42],
+        [162, 18, 52],
+        [184, 20, 58],
+        [210, 28, 70],
+        [230, 34, 82],
+        [246, 72, 112],
+        [255, 122, 156],
+        [255, 172, 192],
+        [255, 209, 220],
+        [255, 244, 248]
+      ];
+
+      const ASCII_CHARS = ['.', ':', '+', '*', '#', '%', '@'];
+      const NUM_CHARS = ASCII_CHARS.length;
+      const NUM_COLORS = COLOR_STOPS.length;
+
+      const GLYPH_CELL_W = 16;
+      const GLYPH_CELL_H = 16;
+      const glyphAtlas = document.createElement('canvas');
+      glyphAtlas.width = NUM_CHARS * GLYPH_CELL_W;
+      glyphAtlas.height = NUM_COLORS * GLYPH_CELL_H;
+      const atlasCtx = glyphAtlas.getContext('2d');
+
+      function buildGlyphAtlas() {
+        atlasCtx.clearRect(0, 0, glyphAtlas.width, glyphAtlas.height);
+        atlasCtx.textAlign = 'center';
+        atlasCtx.textBaseline = 'middle';
+        atlasCtx.font = '700 12px "Courier New", ui-monospace, SFMono-Regular, Menlo, monospace';
+
+        for (let c = 0; c < NUM_COLORS; c++) {
+          const [r, g, b] = COLOR_STOPS[c];
+          const y = c * GLYPH_CELL_H;
+
+          for (let ch = 0; ch < NUM_CHARS; ch++) {
+            const x = ch * GLYPH_CELL_W;
+            const char = ASCII_CHARS[ch];
+            atlasCtx.shadowColor = `rgba(${r},${g},${b},0.85)`;
+            atlasCtx.shadowBlur = 4;
+            atlasCtx.fillStyle = `rgb(${r},${g},${b})`;
+            atlasCtx.fillText(char, x + GLYPH_CELL_W * 0.5, y + GLYPH_CELL_H * 0.54);
+          }
+        }
+      }
+      buildGlyphAtlas();
+
+      const SPARK_CELL = 16;
+      const sparkAtlas = document.createElement('canvas');
+      sparkAtlas.width = SPARK_CELL * 4;
+      sparkAtlas.height = SPARK_CELL;
+      const sparkCtx = sparkAtlas.getContext('2d');
+
+      function buildSparkAtlas() {
+        const cols = ['#ffaa33', '#ffd700', '#fff0a8', '#ffffff'];
+        for (let i = 0; i < 4; i++) {
+          const cx = i * SPARK_CELL + SPARK_CELL / 2;
+          const cy = SPARK_CELL / 2;
+          const grad = sparkCtx.createRadialGradient(cx, cy, 0, cx, cy, SPARK_CELL * 0.45);
+          grad.addColorStop(0, cols[i]);
+          grad.addColorStop(0.45, cols[i]);
+          grad.addColorStop(1, 'rgba(255,170,51,0)');
+          sparkCtx.fillStyle = grad;
+          sparkCtx.beginPath();
+          sparkCtx.arc(cx, cy, SPARK_CELL * 0.45, 0, Math.PI * 2);
+          sparkCtx.fill();
+        }
+      }
+      buildSparkAtlas();
+
+      /* =========================================================================
+         3. МОДЕЛЬ ЦВЕТКА: LAYERS, GRID(16, 13)
+         ========================================================================= */
+      const LAYERS = [3, 5, 6, 7, 8, 9, 10, 11, 12];
+      const NU = 16;
+      const NV = 13;
+
+      function clamp(v, lo, hi) {
+        return v < lo ? lo : (v > hi ? hi : v);
+      }
+
+      function ease(x) {
+        x = clamp(x, 0.0, 1.0);
+        return x * x * (3.0 - 2.0 * x);
+      }
+
+      const PETALS = [];
+      const NUM_LAYERS = LAYERS.length;
+      const GOLDEN_ANGLE = 2.399963229728653;
+
+      for (let layer = 0; layer < NUM_LAYERS; layer++) {
+        const k = LAYERS[layer];
+        const normL = layer / (NUM_LAYERS - 1);
+        const layerDelay = normL * 0.55;
+
+        for (let i = 0; i < k; i++) {
+          const spiralAngle = i * (Math.PI * 2 / k) + layer * 0.72 + (i % 2) * 0.12;
+          const goldenOffset = (i * GOLDEN_ANGLE) * 0.12;
+          PETALS.push({
+            layer,
+            index: i,
+            k,
+            normL,
+            layerDelay,
+            angle: spiralAngle + goldenOffset,
+            scaleVar: 0.93 + 0.14 * Math.sin(layer * 3.1 + i * 1.7)
+          });
+        }
+      }
+
+      const TOTAL_PETALS = PETALS.length;
+      const PETAL_VERTS = (NU + 1) * (NV + 1);
+      const TOTAL_VERTS = TOTAL_PETALS * PETAL_VERTS;
+
+      const vx = new Float32Array(TOTAL_VERTS);
+      const vy = new Float32Array(TOTAL_VERTS);
+      const vz = new Float32Array(TOTAL_VERTS);
+      const vLum = new Float32Array(TOTAL_VERTS);
+      const vColorIdx = new Uint8Array(TOTAL_VERTS);
+      const vCoreMix = new Float32Array(TOTAL_VERTS);
+      const vRimMix = new Float32Array(TOTAL_VERTS);
+
+      const STAMEN_COUNT = 140;
+      const stamenBaseX = new Float32Array(STAMEN_COUNT);
+      const stamenBaseY = new Float32Array(STAMEN_COUNT);
+      const stamenBaseZ = new Float32Array(STAMEN_COUNT);
+      const stamenPhase = new Float32Array(STAMEN_COUNT);
+
+      for (let s = 0; s < STAMEN_COUNT; s++) {
+        const r = Math.sqrt(Math.random()) * 0.14;
+        const a = s * GOLDEN_ANGLE;
+        stamenBaseX[s] = Math.cos(a) * r;
+        stamenBaseY[s] = 0.05 + (Math.random() - 0.35) * 0.16;
+        stamenBaseZ[s] = Math.sin(a) * r;
+        stamenPhase[s] = Math.random() * Math.PI * 2;
+      }
+
+      /* =========================================================================
+         4. ЭКРАННЫЙ БУФЕР, Z-BUFFER
+         ========================================================================= */
+      const mainCanvas = document.getElementById('scene');
+      const mainCtx = mainCanvas.getContext('2d', { alpha: false });
+
+      const sharpCanvas = document.createElement('canvas');
+      const sharpCtx = sharpCanvas.getContext('2d');
+
+      const glowCanvas = document.createElement('canvas');
+      const glowCtx = glowCanvas.getContext('2d');
+
+      let W = window.innerWidth;
+      let H = window.innerHeight;
+      let DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+      let cols = 180;
+      let rows = 240;
+      let zbuf = null;
+      let rBuf = null;
+      let gBuf = null;
+      let bBuf = null;
+      let lumBuf = null;
+      let charBuf = null;
+      let colIdxBuf = null;
+      let coreBuf = null;
+      let glowImgData = null;
+      let glowData = null;
+
+      function allocateBuffers(newCols, newRows) {
+        cols = newCols;
+        rows = newRows;
+
+        zbuf = new Float32Array(cols * rows);
+        rBuf = new Uint8Array(cols * rows);
+        gBuf = new Uint8Array(cols * rows);
+        bBuf = new Uint8Array(cols * rows);
+        lumBuf = new Float32Array(cols * rows);
+        charBuf = new Uint8Array(cols * rows);
+        colIdxBuf = new Uint8Array(cols * rows);
+        coreBuf = new Float32Array(cols * rows);
+
+        glowCanvas.width = cols;
+        glowCanvas.height = rows;
+        glowImgData = glowCtx.createImageData(cols, rows);
+        glowData = glowImgData.data;
+
+        sharpCanvas.width = cols * GLYPH_CELL_W;
+        sharpCanvas.height = rows * GLYPH_CELL_H;
+      }
+
+      function resize() {
+        W = window.innerWidth;
+        H = window.innerHeight;
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+        mainCanvas.width = Math.round(W * DPR);
+        mainCanvas.height = Math.round(H * DPR);
+        mainCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+        const targetCols = clamp(Math.round(W / 3.1), 130, 210);
+        const cellAspect = 0.82;
+        const targetRows = clamp(Math.round((H / W) * targetCols / cellAspect), 160, 290);
+
+        allocateBuffers(targetCols, targetRows);
+        buildBackgroundParticles();
+      }
+
+      /* =========================================================================
+         5. ФОНОВЫЕ ЧАСТИЦЫ
+         ========================================================================= */
+      const DUST_COUNT = 64;
+      const dust = [];
+
+      function buildBackgroundParticles() {
+        dust.length = 0;
+        for (let i = 0; i < DUST_COUNT; i++) {
+          dust.push({
+            x: Math.random(),
+            y: Math.random(),
+            r: 1.0 + Math.random() * 2.6,
+            speedY: 0.008 + Math.random() * 0.018,
+            driftX: (Math.random() - 0.5) * 0.012,
+            phase: Math.random() * Math.PI * 2,
+            hue: Math.random() < 0.25 ? 'gold' : 'pink'
+          });
+        }
+      }
+
+      /* =========================================================================
+         6. ГЕНЕРАЦИЯ И РАСТЕРИЗАЦИЯ ЦВЕТКА
+         ========================================================================= */
+      let tUx = 0, tUy = 0, tUz = 0;
+      let tVx = 0, tVy = 0, tVz = 0;
+      let nx = 0, ny = 0, nz = 0;
+
+      const LX = -0.38, LY = 0.72, LZ = 0.58;
+
+      let startTime = performance.now();
+      let userYaw = 0.0;
+      let userPitch = 0.16;
+      let velYaw = 0.0;
+      let velPitch = 0.0;
+      let isDragging = false;
+      let lastPointerX = 0;
+      let lastPointerY = 0;
+      let pointerMoved = false;
+
+      let elapsed = 0;
+
+      function computePetalPoint(petal, uNorm, vNorm, bloom, breathe, time, out) {
+        const normL = petal.normL;
+        const layerBloom = ease(clamp((bloom * 1.45 - petal.layerDelay) / 0.85, 0.0, 1.0));
+
+        const closedAngle = 0.08 + 0.15 * normL;
+        const openAngle = 0.28 + 1.05 * Math.pow(normL, 0.82);
+        const theta = closedAngle + (openAngle - closedAngle) * layerBloom;
+
+        const lenScale = (0.62 + 0.46 * normL) * (0.72 + 0.28 * layerBloom) * petal.scaleVar;
+        const widthScale = (0.50 + 0.46 * normL) * (0.68 + 0.32 * layerBloom) * petal.scaleVar;
+
+        const vSin = Math.sin(vNorm * Math.PI);
+        const widthProfile = Math.pow(Math.max(0, vSin), 0.62) * (0.32 + 0.68 * vNorm);
+        const localX = uNorm * widthProfile * widthScale;
+
+        const cup = Math.cos(uNorm * Math.PI * 0.5) * (0.24 - 0.08 * layerBloom) * (1.0 - 0.3 * vNorm);
+        const tipCurl = (0.24 * layerBloom - 0.18 * (1.0 - normL) * layerBloom) * vNorm * vNorm;
+        const ruffle = Math.sin(uNorm * 4.5 + petal.index * 1.3 + petal.layer) * 0.025 * vNorm * layerBloom;
+        const breatheWave = Math.sin(time * 1.4 + normL * 4.0 + petal.angle) * 0.018 * breathe * vNorm;
+
+        const localN = cup + tipCurl + ruffle + breatheWave;
+        const d = vNorm * lenScale;
+
+        const sinT = Math.sin(theta);
+        const cosT = Math.cos(theta);
+
+        const radial = (0.03 + 0.11 * normL * layerBloom) + d * sinT + localN * cosT;
+        const up = (-0.14 + 0.19 * (1.0 - 0.35 * normL) * (1.0 - 0.35 * layerBloom)) + d * cosT - localN * sinT;
+
+        const twist = (0.18 * normL - 0.1) * layerBloom * vNorm;
+        const cosTw = Math.cos(twist);
+        const sinTw = Math.sin(twist);
+        const xTw = localX * cosTw - localN * sinTw;
+        const nTw = localX * sinTw + localN * cosTw;
+
+        const phi = petal.angle;
+        const cosP = Math.cos(phi);
+        const sinP = Math.sin(phi);
+
+        out.x = radial * cosP - xTw * sinP;
+        out.y = up;
+        out.z = radial * sinP + xTw * cosP;
+      }
+
+      const tmpA = { x: 0, y: 0, z: 0 };
+      const tmpB = { x: 0, y: 0, z: 0 };
+      const tmpC = { x: 0, y: 0, z: 0 };
+
+      function buildFlowerGeometry(bloom, breathe, time) {
+        let vIdx = 0;
+
+        for (let p = 0; p < TOTAL_PETALS; p++) {
+          const petal = PETALS[p];
+          const layerBloom = ease(clamp((bloom * 1.45 - petal.layerDelay) / 0.85, 0.0, 1.0));
+          const baseU = (p * (NU + 1) * (NV + 1));
+
+          for (let iv = 0; iv <= NV; iv++) {
+            const vNorm = iv / NV;
+            for (let iu = 0; iu <= NU; iu++) {
+              const uNorm = (iu / NU) * 2.0 - 1.0;
+              const idx = baseU + iv * (NU + 1) + iu;
+
+              computePetalPoint(petal, uNorm, vNorm, bloom, breathe, time, tmpA);
+              vx[idx] = tmpA.x;
+              vy[idx] = tmpA.y;
+              vz[idx] = tmpA.z;
+
+              const u2 = Math.min(1.0, uNorm + 0.12) * 2.0 - 1.0;
+              const u1 = Math.max(-1.0, uNorm - 0.12) * 2.0 - 1.0;
+              computePetalPoint(petal, u2, vNorm, bloom, breathe, time, tmpB);
+              computePetalPoint(petal, u1, vNorm, bloom, breathe, time, tmpC);
+              tUx = tmpB.x - tmpC.x;
+              tUy = tmpB.y - tmpC.y;
+              tUz = tmpB.z - tmpC.z;
+
+              const v2 = Math.min(1.0, vNorm + 0.1);
+              const v1 = Math.max(0.0, vNorm - 0.1);
+              computePetalPoint(petal, uNorm, v2, bloom, breathe, time, tmpB);
+              computePetalPoint(petal, uNorm, v1, bloom, breathe, time, tmpC);
+              tVx = tmpB.x - tmpC.x;
+              tVy = tmpB.y - tmpC.y;
+              tVz = tmpB.z - tmpC.z;
+
+              nx = tUy * tVz - tUz * tVy;
+              ny = tUz * tVx - tUx * tVz;
+              nz = tUx * tVy - tUy * tVx;
+
+              const nLen = Math.hypot(nx, ny, nz) || 1.0;
+              nx /= nLen;
+              ny /= nLen;
+              nz /= nLen;
+
+              const outwardDot = nx * tmpA.x + ny * (tmpA.y + 0.1) + nz * tmpA.z;
+              if (outwardDot < 0) {
+                nx = -nx; ny = -ny; nz = -nz;
+              }
+
+              const diffuse = Math.max(0.0, nx * LX + ny * LY + nz * LZ);
+
+              const dist = Math.hypot(tmpA.x, tmpA.y, tmpA.z - 4.2) || 1.0;
+              const vdx = -tmpA.x / dist;
+              const vdy = -tmpA.y / dist;
+              const vdz = (4.2 - tmpA.z) / dist;
+
+              const ndotv = Math.max(0.0, nx * vdx + ny * vdy + nz * vdz);
+              const fresnel = Math.pow(1.0 - ndotv, 2.3);
+
+              const rimStrength = (0.42 + 0.45 * petal.normL) * (0.35 + 0.65 * layerBloom);
+              const rim = fresnel * rimStrength;
+
+              const coreDistSq = tmpA.x * tmpA.x + tmpA.y * tmpA.y + tmpA.z * tmpA.z;
+              const coreGlow = Math.exp(-coreDistSq * 5.2) * (0.45 + 0.65 * bloom) * (1.0 - 0.35 * vNorm);
+
+              const intensity = 0.10 + 0.78 * diffuse + rim + coreGlow * 0.42;
+
+              vLum[idx] = intensity;
+              vRimMix[idx] = rim;
+              vCoreMix[idx] = coreGlow;
+
+              let cNorm = clamp((intensity - 0.08) / 0.95, 0.0, 1.0);
+              cNorm = Math.pow(cNorm, 0.85);
+              if (coreGlow > 0.42) {
+                cNorm = Math.min(1.0, cNorm + coreGlow * 0.38);
+              }
+              vColorIdx[idx] = Math.min(NUM_COLORS - 1, Math.floor(cNorm * (NUM_COLORS - 1)));
+
+              vIdx++;
+            }
+          }
+        }
+      }
+
+      /* =========================================================================
+         7. ОСНОВНОЙ ПРОХОД РЕНДЕРА
+         ========================================================================= */
+      function render(timeSec, dt) {
+        const bloom = ease(clamp((timeSec - 0.7) / 4.3, 0.0, 1.0));
+        const postBloom = Math.max(0.0, timeSec - 5.0);
+        const idleFactor = clamp((timeSec - 4.6) / 1.2, 0.0, 1.0);
+
+        const breathe = Math.sin(timeSec * 1.65) * 0.5 + 0.5;
+        const idleYaw = Math.sin(postBloom * 0.62) * 0.34 * idleFactor;
+        const idleRoll = Math.sin(postBloom * 0.48 + 1.1) * 0.055 * idleFactor;
+
+        if (!isDragging) {
+          userYaw += velYaw;
+          userPitch += velPitch;
+          velYaw *= 0.93;
+          velPitch *= 0.93;
+          userPitch = clamp(userPitch, -0.65, 0.85);
+        }
+
+        buildFlowerGeometry(bloom, breathe, timeSec);
+
+        zbuf.fill(1e9);
+        rBuf.fill(0);
+        gBuf.fill(0);
+        bBuf.fill(0);
+        lumBuf.fill(0);
+        charBuf.fill(0);
+        colIdxBuf.fill(0);
+        coreBuf.fill(0);
+
+        const camZ = 4.15;
+        const scale = Math.min(W, H) * 0.95 * (0.88 + 0.12 * bloom);
+        const cx = W * 0.5;
+        const cy = H * 0.47;
+
+        const totalYaw = idleYaw + userYaw;
+        const tiltX = 1.06 + userPitch;
+        const tiltZ = idleRoll;
+
+        const cosY = Math.cos(totalYaw);
+        const sinY = Math.sin(totalYaw);
+        const cosX = Math.cos(tiltX);
+        const sinX = Math.sin(tiltX);
+        const cosZ = Math.cos(tiltZ);
+        const sinZ = Math.sin(tiltZ);
+
+        const colsOverW = cols / W;
+        const rowsOverH = rows / H;
+
+        for (let i = 0; i < TOTAL_VERTS; i++) {
+          let x = vx[i];
+          let y = vy[i];
+          let z = vz[i];
+
+          let x1 = x * cosZ - y * sinZ;
+          let y1 = x * sinZ + y * cosZ;
+
+          let y2 = y1 * cosX - z * sinX;
+          let z2 = y1 * sinX + z * cosX;
+
+          let x3 = x1 * cosY + z2 * sinY;
+          let z3 = -x1 * sinY + z2 * cosY;
+
+          const zDist = camZ - z3;
+          if (zDist <= 0.25) continue;
+
+          const invZ = 1.0 / zDist;
+          const sx = cx + x3 * invZ * scale;
+          const sy = cy - y2 * invZ * scale;
+
+          const gx = (sx * colsOverW) | 0;
+          const gy = (sy * rowsOverH) | 0;
+
+          if (gx < 0 || gx >= cols || gy < 0 || gy >= rows) continue;
+
+          const cellIdx = gy * cols + gx;
+          if (zDist < zbuf[cellIdx]) {
+            zbuf[cellIdx] = zDist;
+
+            const lum = vLum[i];
+            const cIdx = vColorIdx[i];
+            const col = COLOR_STOPS[cIdx];
+
+            rBuf[cellIdx] = col[0];
+            gBuf[cellIdx] = col[1];
+            bBuf[cellIdx] = col[2];
+            lumBuf[cellIdx] = lum;
+            colIdxBuf[cellIdx] = cIdx;
+
+            const chLevel = clamp(Math.floor((lum - 0.08) * 8.8), 0, NUM_CHARS - 1);
+            charBuf[cellIdx] = chLevel;
+
+            if (vCoreMix[i] > 0.35) {
+              coreBuf[cellIdx] = Math.max(coreBuf[cellIdx], vCoreMix[i]);
+            }
+          }
+        }
+
+        if (bloom > 0.08) {
+          const stamenSpread = 0.35 + 0.65 * bloom;
+          for (let s = 0; s < STAMEN_COUNT; s++) {
+            const shimmer = 0.65 + 0.35 * Math.sin(timeSec * 5.2 + stamenPhase[s]);
+            let x = stamenBaseX[s] * stamenSpread;
+            let y = stamenBaseY[s] + 0.16 * bloom;
+            let z = stamenBaseZ[s] * stamenSpread;
+
+            let x1 = x * cosZ - y * sinZ;
+            let y1 = x * sinZ + y * cosZ;
+            let y2 = y1 * cosX - z * sinX;
+            let z2 = y1 * sinX + z * cosX;
+            let x3 = x1 * cosY + z2 * sinY;
+            let z3 = -x1 * sinY + z2 * cosY;
+
+            const zDist = camZ - z3;
+            if (zDist <= 0.25) continue;
+
+            const invZ = 1.0 / zDist;
+            const sx = cx + x3 * invZ * scale;
+            const sy = cy - y2 * invZ * scale;
+            const gx = (sx * colsOverW) | 0;
+            const gy = (sy * rowsOverH) | 0;
+
+            if (gx < 0 || gx >= cols || gy < 0 || gy >= rows) continue;
+
+            const cellIdx = gy * cols + gx;
+            if (zDist < zbuf[cellIdx] + 0.08) {
+              zbuf[cellIdx] = Math.min(zbuf[cellIdx], zDist);
+              rBuf[cellIdx] = 255;
+              gBuf[cellIdx] = (175 + 70 * shimmer) | 0;
+              bBuf[cellIdx] = (45 + 90 * (shimmer - 0.5)) | 0;
+              lumBuf[cellIdx] = 1.0;
+              colIdxBuf[cellIdx] = NUM_COLORS - 1;
+              charBuf[cellIdx] = 6;
+              coreBuf[cellIdx] = 1.0;
+            }
+          }
+        }
+
+        sharpCtx.clearRect(0, 0, sharpCanvas.width, sharpCanvas.height);
+        glowData.fill(0);
+
+        for (let gy = 0; gy < rows; gy++) {
+          const rowOffset = gy * cols;
+          for (let gx = 0; gx < cols; gx++) {
+            const idx = rowOffset + gx;
+            const cIdx = colIdxBuf[idx];
+
+            if (zbuf[idx] > 1e8 && cIdx === 0) continue;
+
+            const r = rBuf[idx];
+            const g = gBuf[idx];
+            const b = bBuf[idx];
+            const lum = lumBuf[idx];
+
+            const p4 = idx * 4;
+            const boost = 0.85 + 0.45 * lum;
+            glowData[p4] = Math.min(255, (r * boost) | 0);
+            glowData[p4 + 1] = Math.min(255, (g * boost) | 0);
+            glowData[p4 + 2] = Math.min(255, (b * boost) | 0);
+            glowData[p4 + 3] = coreBuf[idx] > 0.5 ? 255 : Math.min(235, (lum * 220) | 0);
+
+            const chIdx = charBuf[idx];
+            const sx = chIdx * GLYPH_CELL_W;
+            const sy = cIdx * GLYPH_CELL_H;
+
+            sharpCtx.drawImage(
+              glyphAtlas,
+              sx, sy, GLYPH_CELL_W, GLYPH_CELL_H,
+              gx * GLYPH_CELL_W, gy * GLYPH_CELL_H, GLYPH_CELL_W, GLYPH_CELL_H
+            );
+          }
+        }
+
+        glowCtx.putImageData(glowImgData, 0, 0);
+
+        const bgGrad = mainCtx.createRadialGradient(
+          W * 0.5, H * 0.46, W * 0.05,
+          W * 0.5, H * 0.5, Math.max(W, H) * 0.78
+        );
+        bgGrad.addColorStop(0, '#1c0710');
+        bgGrad.addColorStop(0.55, '#11040a');
+        bgGrad.addColorStop(1, '#070105');
+        mainCtx.globalCompositeOperation = 'source-over';
+        mainCtx.fillStyle = bgGrad;
+        mainCtx.fillRect(0, 0, W, H);
+
+        const haloAlpha = 0.14 + 0.18 * bloom;
+        const haloGrad = mainCtx.createRadialGradient(
+          W * 0.5, H * 0.47, 10,
+          W * 0.5, H * 0.47, Math.min(W, H) * 0.44
+        );
+        haloGrad.addColorStop(0, `rgba(230, 34, 82, ${haloAlpha})`);
+        haloGrad.addColorStop(0.5, `rgba(128, 14, 42, ${haloAlpha * 0.45})`);
+        haloGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        mainCtx.fillStyle = haloGrad;
+        mainCtx.fillRect(0, 0, W, H);
+
+        mainCtx.save();
+        mainCtx.globalCompositeOperation = 'lighter';
+        mainCtx.filter = 'blur(14px)';
+        mainCtx.globalAlpha = 0.88;
+        mainCtx.imageSmoothingEnabled = true;
+        mainCtx.drawImage(glowCanvas, 0, 0, cols, rows, 0, 0, W, H);
+
+        mainCtx.filter = 'blur(30px)';
+        mainCtx.globalAlpha = 0.45;
+        mainCtx.drawImage(glowCanvas, 0, 0, cols, rows, -W * 0.03, -H * 0.03, W * 1.06, H * 1.06);
+        mainCtx.restore();
+
+        mainCtx.save();
+        mainCtx.globalCompositeOperation = 'lighter';
+        mainCtx.globalAlpha = 0.94;
+        mainCtx.imageSmoothingEnabled = true;
+        mainCtx.drawImage(sharpCanvas, 0, 0, sharpCanvas.width, sharpCanvas.height, 0, 0, W, H);
+        mainCtx.restore();
+
+        mainCtx.save();
+        mainCtx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < dust.length; i++) {
+          const p = dust[i];
+          p.y -= p.speedY * dt * 0.001;
+          p.x += (p.driftX + Math.sin(timeSec * 0.8 + p.phase) * 0.004) * dt * 0.001;
+          if (p.y < -0.05) {
+            p.y = 1.05;
+            p.x = Math.random();
+          }
+          if (p.x < -0.05) p.x = 1.05;
+          if (p.x > 1.05) p.x = -0.05;
+
+          const twinkle = 0.45 + 0.55 * Math.sin(timeSec * 2.2 + p.phase);
+          const px = p.x * W;
+          const py = p.y * H;
+          const radius = p.r * (1.0 + 0.35 * bloom);
+
+          const grad = mainCtx.createRadialGradient(px, py, 0, px, py, radius * 2.4);
+          if (p.hue === 'gold') {
+            grad.addColorStop(0, `rgba(255, 215, 0, ${0.55 * twinkle * (0.3 + 0.7 * bloom)})`);
+            grad.addColorStop(0.5, `rgba(255, 170, 51, ${0.22 * twinkle * bloom})`);
+            grad.addColorStop(1, 'rgba(255, 170, 51, 0)');
+          } else {
+            grad.addColorStop(0, `rgba(255, 160, 190, ${0.42 * twinkle * (0.25 + 0.75 * bloom)})`);
+            grad.addColorStop(0.5, `rgba(230, 34, 82, ${0.16 * twinkle * bloom})`);
+            grad.addColorStop(1, 'rgba(230, 34, 82, 0)');
+          }
+          mainCtx.fillStyle = grad;
+          mainCtx.beginPath();
+          mainCtx.arc(px, py, radius * 2.4, 0, Math.PI * 2);
+          mainCtx.fill();
+        }
+        mainCtx.restore();
+      }
+
+      /* =========================================================================
+         8. ЦИКЛ АНИМАЦИИ И ИНТЕРАКТИВ
+         ========================================================================= */
+      let lastFrameTime = performance.now();
+
+      function loop(now) {
+        const dt = Math.min(50, now - lastFrameTime);
+        lastFrameTime = now;
+
+        elapsed = (now - startTime) * 0.001;
+        render(elapsed, dt);
+
+        requestAnimationFrame(loop);
+      }
+
+      function replayBloom() {
+        startTime = performance.now();
+        velYaw = 0;
+        velPitch = 0;
+        haptic('medium');
+      }
+
+      document.getElementById('replayBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        replayBloom();
+      });
+
+      document.getElementById('shareBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        haptic('light');
+        const shareText = encodeURIComponent('С днём рождения, любимая! 🌹');
+        const shareUrl = encodeURIComponent(window.location.href);
+        const tgShare = `https://t.me/share/url?url=${shareUrl}&text=${shareText}`;
+
+        if (tg && typeof tg.openTelegramLink === 'function') {
+          tg.openTelegramLink(tgShare);
+        } else {
+          window.open(tgShare, '_blank');
+        }
+      });
+
+      function onPointerDown(e) {
+        isDragging = true;
+        pointerMoved = false;
+        const pt = e.touches ? e.touches[0] : e;
+        lastPointerX = pt.clientX;
+        lastPointerY = pt.clientY;
+        haptic('light');
+      }
+
+      function onPointerMove(e) {
+        if (!isDragging) return;
+        const pt = e.touches ? e.touches[0] : e;
+        const dx = pt.clientX - lastPointerX;
+        const dy = pt.clientY - lastPointerY;
+        lastPointerX = pt.clientX;
+        lastPointerY = pt.clientY;
+
+        if (Math.abs(dx) + Math.abs(dy) > 3) pointerMoved = true;
+
+        userYaw += dx * 0.0085;
+        userPitch = clamp(userPitch + dy * 0.0065, -0.65, 0.85);
+        velYaw = dx * 0.0032;
+        velPitch = dy * 0.0022;
+      }
+
+      function onPointerUp() {
+        if (!isDragging) return;
+        isDragging = false;
+
+        if (!pointerMoved) {
+          replayBloom();
+        }
+      }
+
+      mainCanvas.addEventListener('mousedown', onPointerDown);
+      window.addEventListener('mousemove', onPointerMove);
+      window.addEventListener('mouseup', onPointerUp);
+
+      mainCanvas.addEventListener('touchstart', onPointerDown, { passive: true });
+      window.addEventListener('touchmove', onPointerMove, { passive: true });
+      window.addEventListener('touchend', onPointerUp, { passive: true });
+      window.addEventListener('touchcancel', onPointerUp, { passive: true });
+
+      window.addEventListener('resize', resize);
+      window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+
+      setTimeout(() => {
+        document.getElementById('topCaption')?.classList.add('visible');
+        document.getElementById('titleBlock')?.classList.add('visible');
+        document.getElementById('hint')?.classList.add('visible');
+      }, 750);
+
+      resize();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
